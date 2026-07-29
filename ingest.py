@@ -100,6 +100,49 @@ def build_vector_store(chunks: List[Document]) -> Chroma:
     print("[✓] Ingestion complete! Vector database successfully created.")
     return vector_db
 
+def load_single_file(file_path: str) -> List[Document]:
+    """Loads a single .txt, .md, or .pdf file."""
+    path = Path(file_path)
+    ext = path.suffix.lower()
+    
+    if ext == ".txt":
+        return TextLoader(str(path), encoding="utf-8").load()
+    elif ext == ".md":
+        return TextLoader(str(path), encoding="utf-8").load()
+    elif ext == ".pdf":
+        return PyPDFLoader(str(path)).load()
+    else:
+        raise ValueError(f"Unsupported file format: {ext}")
+
+def process_and_ingest_file(file_path: str) -> int:
+    """
+    Called by FastAPI when a document is uploaded. 
+    Loads, chunks, and appends the file to the existing ChromaDB collection.
+    """
+    # 1. Load single document
+    docs = load_single_file(file_path)
+    if not docs:
+        return 0
+
+    # 2. Chunk document
+    chunks = chunk_documents(docs)
+
+    # 3. Embed and update existing Chroma DB
+    embeddings = HuggingFaceEmbeddings(
+        model_name=EMBEDDING_MODEL_NAME,
+        model_kwargs={'device': 'cpu'}
+    )
+
+    vector_db = Chroma(
+        persist_directory=PERSIST_DIR,
+        embedding_function=embeddings,
+        collection_name=COLLECTION_NAME
+    )
+    
+    # Add new chunks to existing collection
+    vector_db.add_documents(chunks)
+    return len(chunks)
+
 
 def main():
     # Step 1: Load raw files from local directory
